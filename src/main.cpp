@@ -1,72 +1,50 @@
 #include <Arduino.h>
 #include <TFT_eSPI.h>
-#include <deque>
-#include <string>
-#include <format>
+#include <LittleFS.h>
 
 TFT_eSPI tft;
-int size;
-std::deque<std::string> buffer;
+TFT_eSprite sprite(&tft);
 
-void printDeque(){
-  tft.setCursor(10,10);
-  for (int i = 0; i < buffer.size(); i++) {
-    if (i == buffer.size() - 1) tft.print(buffer[i].c_str());
-    else { tft.println(buffer[i].c_str());
-      tft.setCursor(10, tft.getCursorY());
-    }
-  }
-}
-
-void handleBackspace() {
-  if (buffer.back().size() < 2) return;
-  buffer.back().pop_back();
-  auto x = tft.getCursorX();
-  auto y = tft.getCursorY();
-  auto w = tft.textWidth("A");
-  auto h = tft.fontHeight();
-  x -= w;
-  tft.fillRect(x,y,w,h,TFT_BLACK);
-  tft.setCursor(x, y);
-}
-
-void handleEnter() {
-  buffer.push_back("> ");
-  if (buffer.size() > size) buffer.pop_front();
-  tft.fillScreen(TFT_BLACK);
-  printDeque();
-}
-
-void handleChar(char c) {
-  buffer.back() += c;
-  tft.print(c);
-}
-
-void setup() {
-  Serial.begin(115200);
+void initDisplay() {
   tft.init();
   tft.setRotation(1);
   tft.fillScreen(TFT_BLACK);
   tft.setTextColor(TFT_GREEN, TFT_BLACK);
   tft.setTextSize(3);
   tft.setCursor(10, 10);
-  buffer.push_back("ESP started!");
-  buffer.push_back("> ");
-  printDeque();
-  size = (tft.height() - 10) / tft.fontHeight();
 }
 
+int x, y;
+int vx = 3, vy = 2;
+constexpr int radius = 20;
+void setup() {
+  Serial.begin(115200);
+  initDisplay();
+  sprite.setColorDepth(16);
+  sprite.createSprite(64,64);
+  sprite.fillSprite(TFT_BLACK);
+  sprite.fillCircle(32, 32, radius, TFT_GREEN);
+  x = tft.width() / 2;
+  y = tft.height() / 2;
+  sprite.pushSprite(x - sprite.width() / 2, y - sprite.height() / 2);
+}
+
+constexpr uint32_t frameInterval = 1000 / 60;
+uint32_t lastFrame = 0;
 void loop() {
-  while (Serial.available() > 0) {
-    char c = Serial.read();
-    if (c == '\n') {
-      handleEnter();
+  uint32_t now = millis();
+  if (now - lastFrame >= frameInterval) {
+    lastFrame = now;
+    x += vx;
+    y += vy;
+
+    if (x - radius <= 0 || x + radius >= tft.width()) {
+      vx *= -1;
     }
-    else if (c == '\b') {
-      handleBackspace();
+    if (y - radius <= 0 || y + radius >= tft.height()) {
+      vy *= -1;
     }
-    else {
-      handleChar(c);
-    }
+
+    sprite.pushSprite(x - sprite.width() / 2, y - sprite.height() / 2);
   }
 }
