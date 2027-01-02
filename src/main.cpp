@@ -1,50 +1,64 @@
 #include <Arduino.h>
 #include <TFT_eSPI.h>
 #include <LittleFS.h>
+#include "services/CatControl.h"
+#include "graphics/Renderer.h"
 
 TFT_eSPI tft;
 TFT_eSprite sprite(&tft);
+
+Cat cat{};
+CatBehavior behavior(&cat);
+CatControl control(&behavior);
+
+constexpr uint32_t frameInterval = 1000 / 60;
+uint32_t lastFrame = 0;
 
 void initDisplay() {
   tft.init();
   tft.setRotation(1);
   tft.fillScreen(TFT_BLACK);
-  tft.setTextColor(TFT_GREEN, TFT_BLACK);
-  tft.setTextSize(3);
-  tft.setCursor(10, 10);
 }
 
-int x, y;
-int vx = 3, vy = 2;
-constexpr int radius = 20;
+void createSprite() {
+  sprite.setColorDepth(1);
+  sprite.createSprite(tft.width(), tft.height());
+  sprite.setBitmapColor(TFT_WHITE, TFT_BLACK);
+}
+
+void render() {
+  sprite.fillSprite(TFT_BLACK);
+  Renderer::print_sprite(cat, sprite);
+  sprite.pushSprite(0, 0);
+}
+
 void setup() {
   Serial.begin(115200);
   initDisplay();
-  sprite.setColorDepth(16);
-  sprite.createSprite(64,64);
-  sprite.fillSprite(TFT_BLACK);
-  sprite.fillCircle(32, 32, radius, TFT_GREEN);
-  x = tft.width() / 2;
-  y = tft.height() / 2;
-  sprite.pushSprite(x - sprite.width() / 2, y - sprite.height() / 2);
+  createSprite();
+  if (!LittleFS.begin()) {
+    Serial.println("LittleFS mount failed");
+    while (true) delay(1000);
+  }
+
+  cat.x = sprite.width() / 2;
+  cat.y = sprite.height() / 2;
+  cat.status = CatStatus::IDLE;
+
+  control.update(0);
+  render();
+
+  lastFrame = millis();
 }
 
-constexpr uint32_t frameInterval = 1000 / 60;
-uint32_t lastFrame = 0;
 void loop() {
   uint32_t now = millis();
-  if (now - lastFrame >= frameInterval) {
+  uint32_t delta = now - lastFrame;
+  if (delta >= frameInterval) {
     lastFrame = now;
-    x += vx;
-    y += vy;
 
-    if (x - radius <= 0 || x + radius >= tft.width()) {
-      vx *= -1;
-    }
-    if (y - radius <= 0 || y + radius >= tft.height()) {
-      vy *= -1;
-    }
 
-    sprite.pushSprite(x - sprite.width() / 2, y - sprite.height() / 2);
+    control.update(delta);
+    render();
   }
 }
